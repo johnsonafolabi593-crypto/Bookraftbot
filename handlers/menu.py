@@ -1,94 +1,72 @@
-"""
-Persistent reply-keyboard navigation + router.
-
-Every button label used on the reply keyboard is mapped to the same
-handler functions already registered for the slash commands, so behaviour
-is identical whether the user taps a button or types the command.
-"""
-from telegram import (
-    Update, ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove,
+from telegram import Update
+from telegram.ext import (
+    ContextTypes, MessageHandler, CallbackQueryHandler, filters,
 )
-from telegram.ext import ContextTypes, MessageHandler, CommandHandler, filters
 from database import get_profile, ensure_user
 from i18n import t
+from handlers.keyboards import build_menu, back_to_menu_kb
 
-# Stable button -> command mapping (labels are i18n'd, keys are internal)
-MENU_BUTTONS = [
-    ("btn_recommend", "/recommend"),
-    ("btn_surprise",  "/surprise"),
-    ("btn_search",    "/search"),
-    ("btn_list",      "/mylist"),
-    ("btn_history",   "/history"),
-    ("btn_prefs",     "/preferences"),
-    ("btn_daily",     "/daily"),
-    ("btn_language",  "/language"),
-    ("btn_help",      "/help"),
-]
+# Route label-key -> the exact callback used for the slash command.
+from handlers.start import language_cmd, help_cmd
+from handlers.recommendations import recommend_cmd, surprise_cmd
+from handlers.search import search_cmd
+from handlers.reading_list import mylist_cmd, history_cmd
+from handlers.preferences import prefs_cmd
+from handlers.daily import daily_cmd
+from handlers.questionnaire import begin as recommend_begin
 
-def build_menu(lang: str) -> ReplyKeyboardMarkup:
-    """Return a 2-column reply keyboard, always visible at the bottom."""
-    labels = [t(lang, key) for key, _ in MENU_BUTTONS]
-    # 2 buttons per row
-    rows = [labels[i:i + 2] for i in range(0, len(labels), 2)]
-    return ReplyKeyboardMarkup(
-        [[KeyboardButton(x) for x in row] for row in rows],
-        resize_keyboard=True,
-        is_persistent=True,
-        input_field_placeholder=t(lang, "menu_header"),
-    )
 
-# Reverse-lookup: given a (localized) button label, return the command
-def _label_to_cmd(lang: str) -> dict[str, str]:
-    return {t(lang, key): cmd for key, cmd in MENU_BUTTONS}
+MENU_ROUTES = {
+    "btn_recommend": recommend_begin,
+    "btn_surprise":  surprise_cmd,
+    "btn_search":    search_cmd,
+    "btn_list":      mylist_cmd,
+    "btn_history":   history_cmd,
+    "btn_prefs":     prefs_cmd,
+    "btn_daily":     daily_cmd,
+    "btn_language":  language_cmd,
+    "btn_help":      help_cmd,
+}
 
 
 async def show_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    """Call this from any command to (re)present the persistent keyboard."""
     uid = update.effective_user.id
     await ensure_user(uid)
     prof = await get_profile(uid)
-    msg = update.effective_message
-    # For callback queries, reply to the message; for normal messages, reply directly.
-    if update.callback_query:
-        await update.callback_query.answer()
-        await update.callback_query.message.reply_text(
-            t(prof.language, "menu_header"),
-            reply_markup=build_menu(prof.language),
-        )
-    else:
-        await msg.reply_text(
-            t(prof.language, "menu_header"),
-            reply_markup=build_menu(prof.language),
-        )
+    target = update.callback_query.message if update.callback_query else update.message
+    await target.reply_text(
+        t(prof.language, "menu_header"),
+        reply_markup=build_menu(prof.language),
+    )
 
 
 async def menu_router(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    """Intercept any plain-text message that matches a menu button label and
-    dispatch to the matching command handler function from ctx.application."""
     uid = update.effective_user.id
     await ensure_user(uid)
     prof = await get_profile(uid)
     text = (update.message.text or "").strip()
 
-    cmd = _label_to_cmd(prof.language).get(text)
-    if not cmd:
-        return  # not a menu label; let other handlers run
+    routes = {t(prof.language, key): fn for key, fn in MENU_ROUTES.items()}
+    handler_fn = routes.get(text)
+    if not handler_fn:
+        return
+    await handler_fn(update, ctx)
 
-    # Dispatch: look up the command handler registered on the application.
-    handlers = ctx.application.handlers[0]  # group 0 holds our command handlers
-    for h in handlers:
-        if isinstance(h, CommandHandler) and cmd in h.commands:
-            return await h.callback(update, ctx)
-    # fallback (should not happen)
-    await update.message.reply_text(
-        f"Command {cmd} is not available yet."
+
+async def menu_home_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    uid = update.effective_user.id
+    prof = await get_profile(uid)
+    await q.message.reply_text(
+        t(prof.language, "menu_header"),
+        reply_markup=build_menu(prof.language),
     )
 
 
 def register(app):
-    # Group 1 — runs AFTER other group-0 handlers so /start, /help etc. still work
-    # even if the user types a command rather than pressing a button.
     app.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, menu_router),
         group=1,
     )
+    app.add_handler(CallbackQueryHandler(menu_home_cb, pattern=r"^menu:home$"))
