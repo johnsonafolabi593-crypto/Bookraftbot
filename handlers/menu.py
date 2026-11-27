@@ -6,18 +6,17 @@ from database import get_profile, ensure_user
 from i18n import t
 from handlers.keyboards import build_menu, back_to_menu_kb
 
-# Route label-key -> the exact callback used for the slash command.
 from handlers.start import language_cmd, help_cmd
 from handlers.recommendations import recommend_cmd, surprise_cmd
 from handlers.search import search_cmd
 from handlers.reading_list import mylist_cmd, history_cmd
 from handlers.preferences import prefs_cmd
 from handlers.daily import daily_cmd
-from handlers.questionnaire import begin as recommend_begin
+# NOTE: recommend_begin is deliberately NOT imported here.
 
 
 MENU_ROUTES = {
-    "btn_recommend": recommend_begin,
+    # btn_recommend is handled by the ConversationHandler, not this router.
     "btn_surprise":  surprise_cmd,
     "btn_search":    search_cmd,
     "btn_list":      mylist_cmd,
