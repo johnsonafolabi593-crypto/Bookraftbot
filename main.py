@@ -14,6 +14,7 @@ from handlers import search as h_search
 from handlers import reading_list as h_list
 from handlers import preferences as h_prefs
 from handlers import daily as h_daily
+from handlers import menu as h_menu
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -49,6 +50,7 @@ def build_app() -> Application:
     h_list.register(app)
     h_prefs.register(app)
     h_daily.register(app)
+    h_menu.register(app)
     return app
 
 
