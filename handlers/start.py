@@ -2,7 +2,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, CommandHandler, CallbackQueryHandler
 from database import ensure_user, set_language, get_profile
 from i18n import t, SUPPORTED
-from handlers.menu import build_menu   # NEW
+from handlers.keyboards import build_menu   # NEW
 
 LANG_NAMES = {"en": "English", "fr": "Français", "es": "Español",
               "de": "Deutsch", "ar": "العربية"}
