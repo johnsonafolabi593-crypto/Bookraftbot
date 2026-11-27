@@ -1,7 +1,10 @@
+import re
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import ContextTypes, CommandHandler, MessageHandler, filters, ConversationHandler
+from telegram.ext import (
+    ContextTypes, CommandHandler, MessageHandler, filters, ConversationHandler,
+)
 from database import get_profile, save_profile, ensure_user, add_history
-from i18n import t
+from i18n import t, SUPPORTED
 from recommender import recommend
 from .recommendations import send_recommendations
 
@@ -90,9 +93,19 @@ async def cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ctx.user_data.pop("profile", None)
     return ConversationHandler.END
 
+
+def _button_labels_for(key: str) -> set[str]:
+    return {t(lang, key) for lang in SUPPORTED}
+
 def register(app):
+    entry_texts = _button_labels_for("btn_recommend")
+    entry_pattern = "^(" + "|".join(re.escape(e) for e in entry_texts) + ")$"
+
     conv = ConversationHandler(
-        entry_points=[CommandHandler("recommend", begin)],
+        entry_points=[
+            CommandHandler("recommend", begin),
+            MessageHandler(filters.TEXT & filters.Regex(entry_pattern), begin),
+        ],
         states={
             GENRES:     [MessageHandler(filters.TEXT & ~filters.COMMAND, genres)],
             PURPOSE:    [MessageHandler(filters.TEXT & ~filters.COMMAND, purpose)],
@@ -107,4 +120,5 @@ def register(app):
         fallbacks=[CommandHandler("cancel", cancel)],
         allow_reentry=True,
     )
-    app.add_handler(conv)
+    # group=0, and registered FIRST so it intercepts the button before menu_router
+    app.add_handler(conv, group=0)
