@@ -33,4 +33,4 @@ async def do_search(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 def register(app):
     app.add_handler(CommandHandler("search", search_cmd))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, do_search), group=1)
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, do_search), group=2)
