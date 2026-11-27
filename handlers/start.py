@@ -2,6 +2,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, CommandHandler, CallbackQueryHandler
 from database import ensure_user, set_language, get_profile
 from i18n import t, SUPPORTED
+from handlers.menu import build_menu   # NEW
 
 LANG_NAMES = {"en": "English", "fr": "Français", "es": "Español",
               "de": "Deutsch", "ar": "العربية"}
@@ -33,6 +34,11 @@ async def lang_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await ensure_user(uid)
     await set_language(uid, lang)
     await q.edit_message_text(t(lang, "language_set"))
+    # NEW: attach the persistent keyboard with the chosen language
+    await q.message.reply_text(
+        t(lang, "menu_header"),
+        reply_markup=build_menu(lang),
+    )
 
 async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
